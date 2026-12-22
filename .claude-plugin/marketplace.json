@@ -1,0 +1,14 @@
+{
+  "name": "claude-code-themes",
+  "owner": {
+    "name": "bogdan"
+  },
+  "plugins": [
+    {
+      "name": "pixel-scenes",
+      "source": "./pixel-scenes",
+      "description": "Quiet animated pixel-art scenes behind the Claude Code terminal"
+    }
+  ],
+  "description": "Themes for Claude Code"
+}

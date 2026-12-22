@@ -1,0 +1,9 @@
+{
+  "name": "pixel-scenes",
+  "version": "0.1.0",
+  "description": "Quiet animated pixel-art scenes behind the Claude Code terminal: jellyfish, forest, beach, water, snow, space, each in light and dark",
+  "author": {
+    "name": "bogdan"
+  },
+  "license": "MIT"
+}
