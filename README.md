@@ -13,4 +13,4 @@
 /plugin install pixel-scenes@claude-code-themes
 ```
 
-Репозиторий приватный, поэтому нужен доступ к нему через git. Требования и команды описаны в [README плагина](pixel-scenes/README.md).
+Требования и команды описаны в [README плагина](pixel-scenes/README.md).
