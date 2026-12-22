@@ -2,6 +2,7 @@ import type { CommandRunInput, On } from 'claude-code'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
 import { Canvas, EMPTY } from '../hooks/canvas'
+import { garland, GARLAND_WIDTH } from '../hooks/garland'
 import { drawScene, SCENE_NAMES } from '../hooks/scenes'
 
 const UNDERLAY = {
@@ -59,6 +60,52 @@ describe('drawing', () => {
   })
 })
 
+describe('christmas', () => {
+  const draw = (extras: Parameters<typeof drawScene>[5]) =>
+    drawScene('christmas', new Canvas(160, 46), 50, 'dark', 'normal', extras)
+
+  test('the tree stands on the row it is given', () => {
+    for (const ground of [75, 71]) {
+      const { pixels, width } = draw({ snow: 'medium', size: 'small', ground })
+      const last = pixels.reduce((row, pixel, at) => (pixel === EMPTY ? row : Math.floor(at / width)), 0)
+      expect(last).toBe(ground)
+    }
+  })
+
+  test('the garland is full, keeps to the right edge and ends above the prompt', () => {
+    const canvas = new Canvas(160, 46)
+    expect(garland(canvas, 74, 50, 'dark', 'normal') >= 16).toBe(true)
+
+    canvas.pixels.forEach((pixel, at) => {
+      if (pixel !== EMPTY) {
+        expect(at % 160 >= 160 - GARLAND_WIDTH && Math.floor(at / 160) < 74).toBe(true)
+      }
+    })
+  })
+
+  test('some baubles pulse', () => {
+    const at = (t: number) => {
+      const canvas = new Canvas(160, 46)
+      garland(canvas, 74, t, 'dark', 'normal')
+
+      return canvas.pixels.join()
+    }
+    expect(at(50) === at(51.5)).toBe(false)
+  })
+
+  test('snow gets thicker and bigger on request', () => {
+    const dots = (extras: Parameters<typeof drawScene>[5]) =>
+      // The garland's columns at the right are left out of the count.
+      [...draw(extras).glyphs]
+        .filter(([at]) => at % 160 < 160 - GARLAND_WIDTH - 2)
+        .reduce((sum, [, [code]]) => sum + [...(code - 0x2800).toString(2)].filter(bit => bit === '1').length, 0)
+    const low = dots({ snow: 'low', size: 'small' })
+    const high = dots({ snow: 'high', size: 'small' })
+    expect(high > low * 3).toBe(true)
+    expect(dots({ snow: 'low', size: 'big' }) > low * 3).toBe(true)
+  })
+})
+
 describe('the mod', () => {
   test('draws a layer the size of the window and moves it', async ($, on) => {
     const engine = world(on, 'dark')
@@ -84,6 +131,17 @@ describe('the mod', () => {
     const wrong = await $.command.run(scene('desert'))
     expect(wrong.text?.includes('Не знаю «desert»')).toBe(true)
     expect((engine.stored.settings as { scene: string }).scene).toBe('forest')
+  })
+
+  test('/scene sets how much snow falls and how big', async ($, on) => {
+    const engine = world(on, 'dark', { settings: { scene: 'christmas' } })
+    await $.session.start(START)
+    const { text } = await $.command.run(scene('snow=high size=big'))
+    expect(text).toBe('Фон: christmas · dark · normal · snow=high · size=big')
+
+    const wrong = await $.command.run(scene('snow=lots'))
+    expect(wrong.text?.includes('Не знаю «snow=lots»')).toBe(true)
+    expect((engine.stored.settings as { snow: string }).snow).toBe('high')
   })
 
   test('still and off stop the repaints', async ($, on) => {

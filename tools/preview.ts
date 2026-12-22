@@ -82,7 +82,12 @@ function shot(canvas: Canvas, mode: Mode, isTalking: boolean): Uint8Array {
       if (isWord(x)) {
         fill(x, y, text[y]![x] === '─' ? 5 : 3, text[y]![x] === '─' ? 6 : 9, INK[mode])
       } else if (!isWord(x - 1) && !isWord(x + 1) && glyph !== 32) {
-        fill(x, y, glyph === 0x2584 ? CH / 2 : 0, glyph === 0x2580 ? CH / 2 : CH, front)
+        // A braille speck (falling snow) is a small dot, not a block.
+        if ((glyph >= 0x2800 && glyph <= 0x28ff) || glyph === 0x25cf) {
+          fill(x, y, 5, 7, front)
+        } else {
+          fill(x, y, glyph === 0x2584 ? CH / 2 : 0, glyph === 0x2580 ? CH / 2 : CH, front)
+        }
       }
     }
   }

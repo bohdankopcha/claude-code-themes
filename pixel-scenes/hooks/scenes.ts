@@ -1,5 +1,6 @@
 import { Canvas, hash, mod } from './canvas'
 import type { Mode } from './canvas'
+import { garland, GARLAND_WIDTH } from './garland'
 import { PALETTES, tune } from './palettes'
 import type { Level } from './palettes'
 
@@ -8,8 +9,30 @@ import type { Level } from './palettes'
 // a transcript leaves the most room. FOOT is the rows of pixels the prompt covers.
 
 const FOOT = 10
+// Where the Christmas tree stands until the prompt's place is known.
+const TREE_FOOT = 14
+// Cells of the window for each flake.
+const SPARSE = { low: 600, medium: 260, high: 110 }
+// Flakes as dots half a pixel apart, from a speck to a small star.
+const FLAKES = [
+  [[0, 0]],
+  [[0, 0], [1, 0], [0, 1], [1, 1]],
+  [[2, 2], [1, 2], [3, 2], [2, 1], [2, 3], [0, 0], [4, 0], [0, 4], [4, 4]],
+] as const
 
-type Paint = (c: Canvas, t: number, mode: Mode, level: Level) => void
+export const SNOW_AMOUNTS = ['low', 'medium', 'high'] as const
+export const FLAKE_SIZES = ['small', 'medium', 'big'] as const
+
+export type Extras = {
+  snow: (typeof SNOW_AMOUNTS)[number]
+  size: (typeof FLAKE_SIZES)[number]
+  /** The last pixel row above the prompt's top rule, once it is known. */
+  ground?: number
+}
+
+const PLAIN: Extras = { snow: 'medium', size: 'small' }
+
+type Paint = (c: Canvas, t: number, mode: Mode, level: Level, extras: Extras) => void
 
 /** A place that drifts across the width and comes back in at the other side. */
 function drift(start: number, speed: number, t: number, width: number, margin: number): number {
@@ -793,13 +816,149 @@ const space: Paint = (c, t, mode, level) => {
   }
 }
 
-export const SCENES = { jellyfish, forest, beach, water, snow, space }
+/** Calm on purpose: thin snow, one tree in the corner and a garland at the edge. */
+const christmas: Paint = (c, t, mode, level, extras) => {
+  const p = tune(PALETTES.christmas[mode], mode, level)
+  const { width: w, height: h } = c
+  const flakes = Math.floor((w * h) / SPARSE[extras.snow])
+  const big = FLAKE_SIZES.indexOf(extras.size)
+
+  for (let i = 0; i < flakes; i++) {
+    const isNear = i % 4 === 0
+    // The far ones are a size smaller, which gives the fall some depth.
+    const shape = FLAKES[Math.max(0, isNear ? big : big - 1)]!
+    const y = mod(hash(i * 3) * h + t * (isNear ? 1.5 : 0.9) * (0.8 + hash(i * 13) * 0.4), h)
+    const x = mod(hash(i * 7 + 1) * w + Math.sin(t * 0.25 + i) * 1.8, w)
+    for (const [dx, dy] of shape) {
+      c.speck(x + dx / 2, y + dy / 2, isNear ? p.flake : p.flakeLow)
+    }
+  }
+
+  // The tree stands on the prompt's top edge; a short window gets a small one.
+  const base = extras.ground ?? h - TREE_FOOT
+  const tall = Math.max(12, Math.min(30, Math.floor(h * 0.32)))
+
+  if (w < 40) {
+    return
+  }
+  garland(c, base - 1, t, mode, level)
+
+  if (base - tall < 2) {
+    return
+  }
+  const widest = Math.round(tall * 0.42)
+  const x = Math.max(widest + 4, w - widest - GARLAND_WIDTH - 1)
+  const top = base - tall - 2
+  const tiers = tall < 20 ? 3 : 4
+  const step = tall / tiers
+  // Half the width of the tree on its j-th line: each tier flares and steps in.
+  const half = (j: number) => {
+    const tier = Math.min(tiers - 1, Math.floor(j / step))
+    const down = (j - tier * step) / step
+    const reach = widest * (0.45 + (0.55 * (tier + 1)) / tiers)
+
+    return Math.round(reach * (0.35 + 0.65 * down))
+  }
+
+  for (let j = 0; j < tall; j++) {
+    const wide = half(j)
+    const isHem = j + 1 >= tall || half(j + 1) < wide
+
+    for (let dx = -wide; dx <= wide; dx++) {
+      const isLit = dx < 0 && dx <= -wide + 1
+      // Needles catch the light here and there, and leave hollows elsewhere.
+      const grain = hash(j * 53 + dx * 17 + 9)
+      const body = grain > 0.83 ? p.needleLit : grain < 0.16 ? p.needleDark : p.needle
+      // In the shade right under the tier above.
+      const isUnder = j >= step && j - Math.floor(j / step) * step < 1
+      c.dot(x + dx, top + j, isHem ? p.needleDark : isLit ? p.needleLit : isUnder ? p.needleDeep : body)
+    }
+    if (isHem) {
+      // Snow lies on the tips, and a few twigs hang below them.
+      for (const side of [-1, 1]) {
+        c.dot(x + side * wide, top + j, p.snow)
+        c.dot(x + side * (wide - 1), top + j - 1, p.snow)
+      }
+      for (let dx = -wide + 1; dx < wide; dx += 3) {
+        if (Math.abs(dx) > half(Math.min(tall - 1, j + 1))) {
+          c.dot(x + dx, top + j + 1, p.needleDeep)
+        }
+      }
+    }
+  }
+  c.span(x - 1, x + 1, top + tall, p.trunk)
+  c.span(x - 1, x + 1, top + tall + 1, p.trunk)
+  c.dot(x - 1, top + tall, p.trunkLit)
+  c.dot(x - 1, top + tall + 1, p.trunkLit)
+
+  // Yellow lights: strands that sag across the tree, each lamp breathing slowly.
+  for (let strand = 0; strand < tiers; strand++) {
+    const from = (strand + 0.45) * step
+    const wide = half(Math.floor(from))
+
+    for (let dx = -wide; dx <= wide; dx += 2) {
+      const across = wide === 0 ? 0 : (dx + wide) / (wide * 2)
+      const j = Math.floor(from + across * step * 0.25 + Math.sin(across * Math.PI) * 1.4)
+
+      if (j < tall && Math.abs(dx) <= half(j)) {
+        const isDim = Math.sin(t * 0.7 + hash(strand * 31 + dx) * 6.3) < -0.55
+        c.dot(x + dx, top + j, isDim ? p.lampLow : p.lamp)
+      }
+    }
+  }
+
+  // Red baubles between the strands.
+  for (let tier = 0; tier < tiers; tier++) {
+    const j = Math.floor((tier + 0.9) * step) - 1
+    const wide = half(Math.min(tall - 1, j)) - 1
+    const count = tier + 1
+
+    for (let i = 0; i < count; i++) {
+      const at = count === 1 ? (tier % 2 ? -0.3 : 0.3) : (i / (count - 1)) * 1.6 - 0.8
+      const bx = x + Math.round(at * wide)
+      const by = top + j - (i % 2)
+      c.dot(bx, by, p.bauble)
+      c.dot(bx + 1, by, p.baubleDark)
+      c.dot(bx, by - 1, p.baubleLit)
+      c.dot(bx + 1, by - 1, p.bauble)
+    }
+  }
+
+  c.sprite(x - 2, top - 4, ['..a..', 'aabaa', '.aaa.', '.a.a.'], { a: p.star, b: p.flake })
+  // The star shines a little.
+  for (const [dx, dy] of [[-4, -4], [4, -4], [-4, 0], [4, 0]] as const) {
+    if (Math.sin(t * 0.9 + dx + dy) > -0.3) {
+      c.speck(x + dx, top + dy, p.lampLow)
+    }
+  }
+
+  // Two presents with bows, and a little snow around the foot.
+  c.sprite(x - widest + 1, base - 5, ['.b.b.', '..b..', 'aabaa', 'bbbbb', 'aabaa'], { a: p.gift, b: p.ribbon })
+  c.sprite(x + 3, base - 4, ['b..b', '.bb.', 'abba', 'abba'], { a: p.gift2, b: p.ribbon })
+
+  for (let dx = -widest - 4; dx <= widest + 4; dx++) {
+    const rise = Math.abs(dx) < widest ? 1 : 0
+
+    for (let y = base - rise; y <= base; y++) {
+      c.dot(x + dx, y, y === base - rise ? p.driftLit : p.drift)
+    }
+  }
+}
+
+export const SCENES = { jellyfish, forest, beach, water, snow, space, christmas }
 export type SceneName = keyof typeof SCENES
 export const SCENE_NAMES = Object.keys(SCENES) as SceneName[]
 
-export function drawScene(name: SceneName, c: Canvas, t: number, mode: Mode, level: Level): Canvas {
+export function drawScene(
+  name: SceneName,
+  c: Canvas,
+  t: number,
+  mode: Mode,
+  level: Level,
+  extras: Extras = PLAIN,
+): Canvas {
   c.clear()
-  SCENES[name](c, t, mode, level)
+  SCENES[name](c, t, mode, level, extras)
 
   return c
 }

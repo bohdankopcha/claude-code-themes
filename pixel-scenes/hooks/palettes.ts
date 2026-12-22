@@ -100,7 +100,39 @@ const space = {
   },
 } satisfies Shades
 
-export const PALETTES = { jellyfish, forest, beach, water, snow, space }
+const christmas = {
+  dark: {
+    flake: 0x9aa9bd, flakeLow: 0x56627a, drift: 0x2e3747, driftLit: 0x59667c,
+    needle: 0x1e4d36, needleLit: 0x2c6b48, needleDark: 0x153727, trunk: 0x57392a,
+    star: 0xf2c655, lamp: 0xf2c655, lampLow: 0x8d7433, bauble: 0xc9443f, baubleLit: 0xf0a39b, baubleDark: 0x86292f,
+    gift: 0x8f3a37, ribbon: 0xc9a44e, gift2: 0x2f5578, needleDeep: 0x0f2a1d, snow: 0x93a5bd, trunkLit: 0x7d5941,
+  },
+  light: {
+    flake: 0x8aabcf, flakeLow: 0xbdd0e4, drift: 0xdde8f3, driftLit: 0xbccfe3,
+    needle: 0x5f9e74, needleLit: 0x85bd92, needleDark: 0x477f5b, trunk: 0xa9825f,
+    star: 0xeda52a, lamp: 0xf0b429, lampLow: 0xf7d680, bauble: 0xd6524b, baubleLit: 0xf6b7b1, baubleDark: 0xa83832,
+    gift: 0xe28d86, ribbon: 0xedc25a, gift2: 0x8fb4d8, needleDeep: 0x376446, snow: 0xc9dbee, trunkLit: 0xc7a17e,
+  },
+} satisfies Shades
+
+const garland = {
+  dark: {
+    needle: 0x22493a, needleLit: 0x326550, cap: 0x9c8d63, flare: 0xfff0cc,
+    red: 0xa8443f, redHi: 0xd58078, redLo: 0x6f2c31, gold: 0xb59141, goldHi: 0xdfc483, goldLo: 0x7a5d27,
+    blue: 0x436aa8, blueHi: 0x84a5d6, blueLo: 0x2b436e, pink: 0xa95c7f, pinkHi: 0xd795b2, pinkLo: 0x723c57,
+    green: 0x3d8a62, greenHi: 0x7dbd99, greenLo: 0x285a42, purple: 0x755a9e, purpleHi: 0xab92d0, purpleLo: 0x4d3b6a,
+    silver: 0x8591a3, silverHi: 0xc3ccda, silverLo: 0x555f70,
+  },
+  light: {
+    needle: 0x74ab85, needleLit: 0x98c6a5, cap: 0xc9ae68, flare: 0xfff0b0,
+    red: 0xda6660, redHi: 0xf0a39d, redLo: 0xab4440, gold: 0xe3af37, goldHi: 0xf7d683, goldLo: 0xb4851d,
+    blue: 0x5c87cf, blueHi: 0x9fbdec, blueLo: 0x3f619c, pink: 0xd477a1, pinkHi: 0xf0aecb, pinkLo: 0xa45278,
+    green: 0x47a873, greenHi: 0x8fd2ae, greenLo: 0x2f7a51, purple: 0x9574bf, purpleHi: 0xc3aae3, purpleLo: 0x6c5190,
+    silver: 0xa3b1c5, silverHi: 0xdbe3ee, silverLo: 0x78859b,
+  },
+} satisfies Shades
+
+export const PALETTES = { jellyfish, forest, beach, water, snow, space, christmas, garland }
 
 export const LEVELS = ['soft', 'normal', 'bright'] as const
 export type Level = (typeof LEVELS)[number]

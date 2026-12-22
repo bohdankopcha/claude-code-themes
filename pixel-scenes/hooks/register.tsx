@@ -4,8 +4,8 @@ import { Canvas, encode } from './canvas'
 import type { Mode } from './canvas'
 import { LEVELS } from './palettes'
 import type { Level } from './palettes'
-import { drawScene, SCENE_NAMES } from './scenes'
-import type { SceneName } from './scenes'
+import { drawScene, FLAKE_SIZES, SCENE_NAMES, SNOW_AMOUNTS } from './scenes'
+import type { Extras, SceneName } from './scenes'
 
 const FPS = 6
 const KEY = 'scene'
@@ -20,9 +20,11 @@ type Settings = {
   level: Level
   isOn: boolean
   isStill: boolean
+  snow: Extras['snow']
+  size: Extras['size']
 }
 
-const DEFAULTS: Settings = { scene: 'jellyfish', mode: 'auto', level: 'normal', isOn: true, isStill: false }
+const DEFAULTS: Settings = { scene: 'jellyfish', mode: 'auto', level: 'normal', isOn: true, isStill: false, snow: 'medium', size: 'small' }
 
 const TITLES: Record<SceneName, string> = {
   jellyfish: 'подводный мир с медузами',
@@ -31,6 +33,7 @@ const TITLES: Record<SceneName, string> = {
   water: 'поверхность воды с карпами',
   snow: 'зимний домик и северное сияние',
   space: 'космос',
+  christmas: 'снег, ёлка и гирлянда у правого края',
 }
 
 function oneOf<T extends string>(list: readonly T[], value: unknown): T | undefined {
@@ -47,6 +50,8 @@ function restore(stored: unknown): Settings {
     level: oneOf(LEVELS, from.level) ?? DEFAULTS.level,
     isOn: from.isOn !== false,
     isStill: from.isStill === true,
+    snow: oneOf(SNOW_AMOUNTS, from.snow) ?? DEFAULTS.snow,
+    size: oneOf(FLAKE_SIZES, from.size) ?? DEFAULTS.size,
   }
 }
 
@@ -64,6 +69,18 @@ function apply(settings: Settings, word: string): Settings | undefined {
   }
   if (level) {
     return { ...settings, level }
+  }
+  const [name, value] = word.split('=')
+
+  if (name === 'snow') {
+    const snow = oneOf(SNOW_AMOUNTS, value)
+
+    return snow && { ...settings, snow }
+  }
+  if (name === 'size') {
+    const size = oneOf(FLAKE_SIZES, value)
+
+    return size && { ...settings, size }
   }
   switch (word) {
     case 'next': {
@@ -101,6 +118,8 @@ function describe(settings: Settings, mode: Mode): string {
     '/scene auto | dark | light       палитра',
     '/scene soft | normal | bright    яркость',
     '/scene still | move              анимация',
+    `/scene snow=low|medium|high      сколько снега в christmas (сейчас ${settings.snow})`,
+    `/scene size=small|medium|big     размер снежинок в christmas (сейчас ${settings.size})`,
     'Слова можно сочетать: /scene forest light soft',
   ].join('\n')
 }
@@ -114,10 +133,22 @@ export const register: Register = on => {
   let quietFrames = 0
   let isWorking = false
   let isSending = false
+  // Rows the band above the prompt may take: it tells how tall the prompt is.
+  let room: number | undefined
 
   const mode = (): Mode => (settings.mode === 'auto' ? themeMode : settings.mode)
-  const paint = (sheet: Canvas) =>
-    encode(drawScene(settings.scene, sheet, frame / FPS, mode(), settings.level).toCells(mode()))
+  // The bottom slot is half the window: what the band may not take is the
+  // prompt, its footer and one blank row above it.
+  const ground = (rows: number): number | undefined => {
+    const under = room === undefined ? 0 : Math.floor(rows / 2) - room
+
+    return under > 1 && under < rows ? (rows - under + 1) * 2 - 1 : undefined
+  }
+  const paint = (sheet: Canvas) => {
+    const extras = { snow: settings.snow, size: settings.size, ground: ground(sheet.rows) }
+
+    return encode(drawScene(settings.scene, sheet, frame / FPS, mode(), settings.level, extras).toCells(mode()))
+  }
   const readTheme = (value: unknown) => {
     themeMode = typeof value === 'string' && value.startsWith('light') ? 'light' : 'dark'
   }
@@ -186,10 +217,25 @@ export const register: Register = on => {
     await $.store.set('settings', settings)
     $.ui.invalidate('ui.render')
     const text = settings.isOn
-      ? `Фон: ${settings.scene} · ${mode()} · ${settings.level}${settings.isStill ? ' · still' : ''}`
+      ? `Фон: ${settings.scene} · ${mode()} · ${settings.level}${settings.isStill ? ' · still' : ''}` +
+        (settings.scene === 'christmas' ? ` · snow=${settings.snow} · size=${settings.size}` : '')
       : 'Фон выключен. Вернуть: /scene on'
 
     return { text, isTextDisplayOnly: true }
+  })
+
+  // Only measures: the band itself is left as it is.
+  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
+    if (e.surface === 'terminal' && e.props.maxRows !== room) {
+      room = e.props.maxRows
+      quietFrames = 0
+
+      if (settings.isOn && settings.isStill && settings.scene === 'christmas') {
+        $.ui.invalidate('ui.render')
+      }
+    }
+
+    return next(e)
   })
 
   on('ui.render', { component: 'Underlay' }, ($, e, next) => {

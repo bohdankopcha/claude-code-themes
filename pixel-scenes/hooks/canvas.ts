@@ -7,6 +7,8 @@ const SPACE = 0x20
 const UPPER = 0x2580
 const LOWER = 0x2584
 const FULL = 0x2588
+const BRAILLE = 0x2800
+const BRAILLE_DOTS = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]] as const
 
 export type Mode = 'dark' | 'light'
 
@@ -42,6 +44,8 @@ function luma(c: number): number {
 export class Canvas {
   readonly pixels: Int32Array
   readonly height: number
+  /** One character in a cell, for what is finer than a pixel. Pixels win. */
+  readonly glyphs = new Map<number, readonly [code: number, color: number]>()
 
   constructor(
     readonly width: number,
@@ -53,6 +57,31 @@ export class Canvas {
 
   clear(): void {
     this.pixels.fill(EMPTY)
+    this.glyphs.clear()
+  }
+
+  /**
+   * A small dot at a place finer than a pixel: braille has two columns and four
+   * rows to a cell, so what falls slowly does not jump from cell to cell.
+   */
+  speck(x: number, y: number, color: number): void {
+    const half = Math.floor(x * 2)
+    const quarter = Math.floor(y * 2)
+    const col = Math.floor(half / 2)
+    const row = Math.floor(quarter / 4)
+
+    if (col >= 0 && row >= 0 && col < this.width && row < this.rows) {
+      const bit = BRAILLE_DOTS[half - col * 2]?.[quarter - row * 4] ?? 0
+      const at = row * this.width + col
+      this.glyphs.set(at, [(this.glyphs.get(at)?.[0] ?? BRAILLE) | bit, color])
+    }
+  }
+
+  /** One character in the cell at `col` and `row`. */
+  glyph(col: number, row: number, char: string, color: number): void {
+    if (col >= 0 && row >= 0 && col < this.width && row < this.rows) {
+      this.glyphs.set(row * this.width + col, [char.charCodeAt(0), color])
+    }
   }
 
   dot(x: number, y: number, color: number): void {
@@ -136,6 +165,11 @@ export class Canvas {
           front = bottom
         }
 
+        const speck = glyph === SPACE ? this.glyphs.get(row * width + x) : undefined
+
+        if (speck) {
+          ;[glyph, front] = speck
+        }
         const at = (row * width + x) * 3
         cells[at] = glyph
         cells[at + 1] = front
